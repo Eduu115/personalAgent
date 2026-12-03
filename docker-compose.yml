@@ -445,13 +445,21 @@ volumes:
   pg-data:
   redis-data:
 
+# Subredes fijas en 10.x (norma del homelab): los rangos por defecto estan agotados
+# y una red que cogio 192.168.0.0/20 tiro todas las webs el 27/10. Cambiar la subred
+# de una red que ya existe pide `docker compose down` antes de deploy.sh: `up -d
+# postgres` no puede recrear la red con el resto del stack conectado.
 networks:
   puente:
     name: puente
     driver: bridge
+    ipam:
+      config: [{subnet: 10.97.0.0/24}]
   # Sin salida a ninguna parte: el socket-proxy no necesita internet y no lo
   # tiene. Solo lo alcanza homelab-mcp, que esta en las dos redes.
   lab:
     name: puente-lab
     driver: bridge
     internal: true
+    ipam:
+      config: [{subnet: 10.98.0.0/24}]
