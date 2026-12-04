@@ -42,14 +42,14 @@ grep -qE '^ANTHROPIC_API_KEY=sk-ant-\.\.\.$' .env && fallo "ANTHROPIC_API_KEY si
 grep -qE '^POSTGRES_PASSWORD=.+' .env || fallo "POSTGRES_PASSWORD vacio en .env"
 grep -qE '^LITELLM_MASTER_KEY=sk-.+' .env || fallo "LITELLM_MASTER_KEY vacio en .env"
 grep -qE '^REDIS_PASSWORD=.+' .env || fallo "REDIS_PASSWORD vacio en .env: openssl rand -hex 24"
-for t in NTFY_TOKEN_PUBLICAR NTFY_TOKEN_SUSCRIBIR; do
+for t in NTFY_TOKEN_PUBLICAR NTFY_TOKEN_SUSCRIBIR NTFY_TOKEN_APIARENA; do
     grep -qE "^$t=tk_[a-z0-9]{29}\$" .env || fallo "$t vacio o mal formado en .env: docker run --rm binwiederhier/ntfy:v2.28.0 token generate"
 done
 grep -qE '^PUENTE_BASE_URL=https://[^/]+[^/]$' .env || fallo "PUENTE_BASE_URL vacia, sin https o con barra final en .env: es la URL del agente en el tailnet, la que abren los botones del push"
 # Con upstream (iPhone) ntfy no arranca sin base-url.
 grep -qE '^NTFY_BASE_URL=https://[^/]+[^/]$' .env || fallo "NTFY_BASE_URL vacia o con barra final en .env: la URL de tailscale serve de ntfy, la misma que en las apps"
 # Entre comillas simples o Compose se come los $ del hash y ntfy recibe otro.
-for h in NTFY_PASS_HASH_PUENTE NTFY_PASS_HASH_EDU; do
+for h in NTFY_PASS_HASH_PUENTE NTFY_PASS_HASH_EDU NTFY_PASS_HASH_APIARENA; do
     grep -qE "^$h='\\\$2[aby]\\\$[0-9]{2}\\\$[./A-Za-z0-9]{53}'\$" .env \
         || fallo "$h vacio o sin comillas simples en .env: $h='\$2a\$10\$...' (docker run --rm -it binwiederhier/ntfy:v2.28.0 user hash)"
 done
@@ -182,6 +182,11 @@ if [ -z "$DOCKER_GID" ]; then
     echo "DOCKER_GID=$DOCKER_GID anadido a .env"
 fi
 
+# ntfy usa la red de alertas de APIArena (external). Sin ella, compose no
+# levanta ntfy y con el se caen el briefing y los botones de aprobar.
+docker network inspect apiarena-alerts >/dev/null 2>&1 \
+    || fallo "no existe la red apiarena-alerts: la crea el compose de APIArena (docker compose up -d alertmanager en ~/apps/API-ARENA)"
+
 # Los botones de aprobar van a un topic aparte: si ntfy no lo concede, el push
 # sale con 403 y las aprobaciones no llegan a ningun sitio.
 acceso_ntfy="$(docker compose config 2>/dev/null | grep -E '^\s+NTFY_AUTH_ACCESS:' || true)"
@@ -189,6 +194,10 @@ for topic in aprobaciones avisos; do
     printf '%s' "$acceso_ntfy" | grep -q "puente:$topic:wo" \
         || fallo "el topic '$topic' no esta en NTFY_AUTH_ACCESS (docker-compose.yml): los push no llegarian"
 done
+# El token de APIArena solo puede escribir en su topic. Si algun dia tuviera
+# aprobaciones, quien lo tenga podria fabricar botones de aprobar.
+printf '%s' "$acceso_ntfy" | grep -qE 'apiarena:(aprobaciones|avisos|briefing):' \
+    && fallo "el usuario apiarena de ntfy tiene acceso a un topic de puente: solo puede escribir en apiarena"
 # Y que sigan siendo dos canales. Compartirlos significa que el dia que te
 # hartes de los avisos silencias tambien los botones de aprobar, que es lo unico
 # que no se puede permitir silenciar.

@@ -531,6 +531,24 @@ umbral dentro**. `presupuesto:80` se renombra a `presupuesto:3` si cambias el
 aviso, la fila vieja se queda en "mal" para siempre y la recuperacion no llega
 nunca. Van por etiqueta (`presupuesto:aviso`), no por valor.
 
+## Alertas de APIArena por este ntfy (3/12/2026)
+
+El Alertmanager de APIArena no tenia receptor: si saltaba una alerta no le
+llegaba a nadie. Ahora publica en el topic `apiarena` de este ntfy, con la
+plantilla `alertmanager` que ntfy trae de serie (`?template=alertmanager`).
+
+- **Usuario y topic propios.** `apiarena` solo escribe en `apiarena`, y edu lo
+  lee. Nunca `aprobaciones`: con ese token se podrian fabricar botones de
+  aprobar. `deploy.sh` falla si la ACL le da cualquier topic de puente.
+- **Red `apiarena-alerts`**, interna y sin salida: la crea APIArena y aqui se
+  usa como `external`. Solo estan Alertmanager y ntfy. Es el mismo patron que
+  nginx-proxy con la red de APIArena; el dueno es APIArena porque produccion no
+  puede depender de puente. El precio: ntfy no arranca sin esa red, y
+  `deploy.sh` lo dice antes de construir nada.
+- **Transiciones, no estados**, como la vigilancia: avisa cuando salta y cuando
+  se resuelve, y mientras sigue mal no repite (`repeat_interval` de una
+  semana). Las reglas ya llevan su `for:`, que hace de histeresis.
+
 ## Deuda conocida
 
 - **`redact.py` esta duplicado** en `homelab-mcp/app/` y `google-mcp/app/`, a

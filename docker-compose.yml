@@ -413,14 +413,17 @@ services:
       # Los hashes bcrypt vienen de .env, entre comillas simples: sin ellas
       # Compose toma los $ del hash por variables y lo corta sin avisar. Si
       # alguna vez se escriben aqui directamente, cada $ va doble ($$).
-      NTFY_AUTH_USERS: "puente:${NTFY_PASS_HASH_PUENTE:?define NTFY_PASS_HASH_PUENTE en .env (ver .env.example)}:user,edu:${NTFY_PASS_HASH_EDU:?define NTFY_PASS_HASH_EDU en .env (ver .env.example)}:user"
+      NTFY_AUTH_USERS: "puente:${NTFY_PASS_HASH_PUENTE:?define NTFY_PASS_HASH_PUENTE en .env (ver .env.example)}:user,edu:${NTFY_PASS_HASH_EDU:?define NTFY_PASS_HASH_EDU en .env (ver .env.example)}:user,apiarena:${NTFY_PASS_HASH_APIARENA:?define NTFY_PASS_HASH_APIARENA en .env (ver .env.example)}:user"
       # briefing: el aviso de cada manana. aprobaciones: los botones de las
       # escrituras. avisos: la vigilancia. puente solo escribe, edu solo lee.
       # avisos va aparte de aprobaciones a proposito: las aprobaciones son lo
       # unico que no se puede permitir silenciar, y con un canal compartido, el
       # dia que te hartes de los avisos silencias tambien los botones.
-      NTFY_AUTH_ACCESS: "puente:briefing:wo,puente:aprobaciones:wo,puente:avisos:wo,edu:briefing:ro,edu:aprobaciones:ro,edu:avisos:ro"
-      NTFY_AUTH_TOKENS: "puente:${NTFY_TOKEN_PUBLICAR:?define NTFY_TOKEN_PUBLICAR en .env (ver .env.example)}:agente,edu:${NTFY_TOKEN_SUSCRIBIR:?define NTFY_TOKEN_SUSCRIBIR en .env (ver .env.example)}:movil"
+      # apiarena: el Alertmanager de APIArena, que solo escribe en SU topic. Ni
+      # ve ni puede publicar en aprobaciones: con un token suyo robado no se
+      # pueden fabricar botones de aprobar.
+      NTFY_AUTH_ACCESS: "puente:briefing:wo,puente:aprobaciones:wo,puente:avisos:wo,apiarena:apiarena:wo,edu:briefing:ro,edu:aprobaciones:ro,edu:avisos:ro,edu:apiarena:ro"
+      NTFY_AUTH_TOKENS: "puente:${NTFY_TOKEN_PUBLICAR:?define NTFY_TOKEN_PUBLICAR en .env (ver .env.example)}:agente,edu:${NTFY_TOKEN_SUSCRIBIR:?define NTFY_TOKEN_SUSCRIBIR en .env (ver .env.example)}:movil,apiarena:${NTFY_TOKEN_APIARENA:?define NTFY_TOKEN_APIARENA en .env (ver .env.example)}:alertmanager"
     read_only: true
     tmpfs:
       - /var/lib/ntfy:size=8m,mode=1777
@@ -438,7 +441,10 @@ services:
       start_period: 10s
     mem_limit: 64m
     memswap_limit: 64m
-    networks: [puente]
+    # apiarena-alerts: la red interna (sin salida) que crea APIArena para que su
+    # Alertmanager llegue aqui. Solo estan los dos. ntfy sigue saliendo a
+    # ntfy.sh por la red puente.
+    networks: [puente, alertas]
     logging: *default-logging
 
 volumes:
@@ -463,3 +469,8 @@ networks:
     internal: true
     ipam:
       config: [{subnet: 10.98.0.0/24}]
+  # La crea y la manda el compose de APIArena (10.87.0.0/24, internal); aqui
+  # solo se usa. Sin ella ntfy no arranca: deploy.sh lo comprueba antes.
+  alertas:
+    name: apiarena-alerts
+    external: true
